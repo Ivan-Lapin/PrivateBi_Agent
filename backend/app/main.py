@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api.routers import auth, setup, users
+from app.api.routers import auth, datasets, imports, kb, setup, sources, users
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db.session import SessionLocal
@@ -24,10 +24,10 @@ app = FastAPI(
 
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError):
-    return JSONResponse(
-        status_code=exc.status,
-        content={"error": {"code": exc.code, "message": exc.message}},
-    )
+    error = {"code": exc.code, "message": exc.message}
+    if exc.details:
+        error["details"] = exc.details
+    return JSONResponse(status_code=exc.status, content={"error": error})
 
 
 @app.exception_handler(RequestValidationError)
@@ -71,3 +71,9 @@ def health():
 app.include_router(setup.router)
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(sources.router)
+app.include_router(imports.router)
+app.include_router(datasets.router)
+app.include_router(kb.router)
+app.include_router(imports.router)
+app.include_router(datasets.router)

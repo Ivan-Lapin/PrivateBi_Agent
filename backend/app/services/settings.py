@@ -5,6 +5,12 @@ from app.models import AppSetting
 DEFAULTS: dict[str, object] = {
     "business_can_edit_sql": True,
     "allow_auto_execute": True,
+    # Лимиты импорта (ТЗ п. 8.2) — стартовые значения, конфигурируются администратором
+    "import_max_file_mb": 50,
+    "import_max_rows": 200000,
+    "import_max_columns": 100,
+    "import_max_sheets": 10,
+    "import_max_total_mb": 1024,
 }
 
 

@@ -1,6 +1,7 @@
 import os
 
 os.environ.setdefault("PBI_SECRET_KEY", "test-secret-key-0123456789abcdef0123456789abcdef")
+os.environ["PBI_DATA_DIR"] = "/tmp/pbi_test_data"
 
 import psycopg
 import pytest
@@ -11,8 +12,8 @@ from sqlalchemy.orm import sessionmaker
 from app.core.config import get_settings, get_test_database_url
 from app.db.base import Base
 from app.db.session import get_db
-from app.main import app
-import app.models  # noqa: F401
+import app.models  # noqa: F401  — регистрирует модели; ВАЖНО: до импорта app.main
+from app.main import app  # noqa: E402  — после app.models, иначе имя app перезапишет модуль
 
 
 @pytest.fixture(scope="session")
@@ -46,7 +47,7 @@ def db_session(engine):
 
 @pytest.fixture()
 def client(engine, db_session):
-    db_session.execute(text("TRUNCATE users, audit_events, app_settings RESTART IDENTITY CASCADE"))
+    db_session.execute(text("TRUNCATE users, audit_events, app_settings, datasources, source_objects, datasets, dataset_uploads, kb_entries, kb_entry_revisions RESTART IDENTITY CASCADE"))
     db_session.commit()
 
     def override_get_db():
