@@ -28,14 +28,24 @@ services:
     depends_on:
       appdb:
         condition: service_healthy
-    ports:
-      - "${PBI_HTTP_PORT:-8080}:8000"
+    expose:
+      - "8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 6
       start_period: 25s
+    networks: [pbi_net]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${PBI_HTTP_PORT:-8080}:80"
     networks: [pbi_net]
 
 volumes:

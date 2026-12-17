@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>PrivateBI Agent — ответ 1</title>
+<style>
+body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:32px;color:#1f2937}
+h1{font-size:20px} h2{font-size:16px;margin-top:24px}
+.q{background:#f3f4f6;padding:12px 16px;border-radius:8px}
+pre{background:#f9fafb;padding:12px;border:1px solid #e5e7eb;border-radius:8px;white-space:pre-wrap}
+table{border-collapse:collapse;margin-top:8px} th,td{border:1px solid #d1d5db;padding:4px 10px;font-size:13px}
+th{background:#f3f4f6} .meta{color:#6b7280;font-size:12px;margin-top:24px}
+</style></head><body>
+<h1>PrivateBI Agent — ответ</h1>
+<p class="q"><b>Вопрос:</b> Сколько заказов и какая сумма выручки по регионам?</p>
+<h2>Ответ</h2><p>Получено строк: 4.
+• region: Москва, orders_cnt: 2
+• region: Казань, orders_cnt: 1
+• region: Новосибирск, orders_cnt: 1
+• region: Санкт-Петербург, orders_cnt: 1</p>
+<div class="chart"><svg xmlns="http://www.w3.org/2000/svg" width="680" height="260" role="img" aria-label="chart"><line x1="40" y1="230" x2="670" y2="230" stroke="#888"/><line x1="40" y1="15" x2="40" y2="230" stroke="#888"/><rect x="63.6" y="15.0" width="110.2" height="215.0" fill="#2563eb"/><rect x="221.1" y="122.5" width="110.2" height="107.5" fill="#2563eb"/><rect x="378.6" y="122.5" width="110.2" height="107.5" fill="#2563eb"/><rect x="536.1" y="122.5" width="110.2" height="107.5" fill="#2563eb"/></svg></div>
+<h2>Таблица</h2><table><thead><tr><th>region</th><th>orders_cnt</th></tr></thead><tbody><tr><td>Москва</td><td>2</td></tr><tr><td>Казань</td><td>1</td></tr><tr><td>Новосибирск</td><td>1</td></tr><tr><td>Санкт-Петербург</td><td>1</td></tr></tbody></table>
+
+
+<h2>Фактически выполненный SQL</h2><pre>SELECT * FROM (
+SELECT region, count(*) AS orders_cnt FROM sales.customers GROUP BY region ORDER BY orders_cnt DESC
+) AS _pbi_q LIMIT 10001</pre>
+<p class="meta">Источник: Демо-продажи · модель: qwen2.5-coder:7b ·
+строк: 4 · сформировано 2026-12-17T17:49:14</p>
+</body></html>

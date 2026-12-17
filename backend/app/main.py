@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api.routers import auth, datasets, imports, kb, setup, sources, users
+from app.api.routers import ask, audit, auth, chats, datasets, imports, kb, llm, setup, sources, sql, system, users
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db.session import SessionLocal
@@ -75,5 +75,9 @@ app.include_router(sources.router)
 app.include_router(imports.router)
 app.include_router(datasets.router)
 app.include_router(kb.router)
-app.include_router(imports.router)
-app.include_router(datasets.router)
+app.include_router(sql.router)
+app.include_router(ask.router)
+app.include_router(llm.router)
+app.include_router(chats.router)
+app.include_router(audit.router)
+app.include_router(system.router)
