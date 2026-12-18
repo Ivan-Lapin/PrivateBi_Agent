@@ -153,7 +153,9 @@ def test_chat_followup_prompt_contains_history(client, llm_ready, monkeypatch):
     assert "Сумма по регионам" in prompt2
     assert "А по месяцам?" in prompt2
     assert "SELECT region, sum(amount) AS total" in prompt2
-    assert "## История текущего чата" not in json.dumps(calls[0], ensure_ascii=False)
+    first_prompt = json.dumps(calls[0], ensure_ascii=False)
+    assert "## История текущего чата (предыдущие шаги" not in first_prompt
+    assert "(пуста" in first_prompt  # явная пометка: истории нет
 
 
 def test_chat_manual_sql_edit_success(client, llm_ready, monkeypatch):
@@ -326,3 +328,16 @@ def test_chat_rows_not_stored_blocks_table_exports(client, llm_ready, monkeypatc
     finally:
         set_setting(db_session, "chat_store_rows", True)
         db_session.commit()
+
+
+def test_new_chat_followup_without_history_is_clarified(client, llm_ready, monkeypatch):
+    did = _make_dataset(client)
+    cid = _new_chat(client, did)["id"]
+    calls = _mock_chat(monkeypatch, [])
+    r = client.post(f"/api/chats/{cid}/messages", json={"question": "А по месяцам?"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "clarify"
+    assert "новый чат" in body["clarifying_question"]
+    assert body["sql_final"] is None and body["rows"] is None
+    assert calls == []  # модель не вызывалась

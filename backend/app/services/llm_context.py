@@ -216,4 +216,7 @@ def build_context(db: Session, target: AskTarget, question: str, history: str = 
         parts.append("## База знаний (активные определения)\n" + kb)
     if history:
         parts.append("## История текущего чата (предыдущие шаги; учитывай только однозначно релевантное)\n" + history)
+    else:
+        parts.append("## История текущего чата\n(пуста — это первый вопрос нового чата; предыдущего контекста нет; "
+                     "если вопрос без контекста непонятен — верни decision = \"clarify\")")
     return "\n\n".join(parts)

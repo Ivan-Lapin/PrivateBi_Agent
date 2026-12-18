@@ -5,6 +5,7 @@ import csv
 import datetime as dt
 import html as html_lib
 import io
+import re
 import uuid
 from urllib.parse import quote
 
@@ -154,8 +155,50 @@ def _build_message(db: Session, chat: Chat, seq: int, question: str, out: AskOut
     )
 
 
+FOLLOWUP_RE = re.compile(
+    r"^\s*(а|и)\b[^?]{0,80}?\b("
+    r"по\s+(месяцам|неделям|дням|годам|кварталам|регионам|категориям|товарам|клиентам|менеджерам)"
+    r"|то\s+же(\s+самое)?|так\s+же|аналогично|разбей|детализируй)",
+    re.IGNORECASE,
+)
+
+
+def looks_like_followup(question: str) -> bool:
+    """Вопрос похож на уточнение к предыдущему («А по месяцам?»)."""
+    q = (question or "").strip()
+    return bool(q) and len(q) <= 120 and bool(FOLLOWUP_RE.search(q))
+
+
 def add_message(db: Session, actor: User, chat: Chat, question: str) -> ChatMessage:
     question = question.strip()
+    seq = _next_seq(db, chat.id)
+
+    if seq == 1 and looks_like_followup(question):
+        # Уточнение без контекста в новом чате (UC-05): переспрашиваем, а не угадываем (ТЗ п. 17.2)
+        now = dt.datetime.now(dt.timezone.utc)
+        msg = ChatMessage(
+            chat_id=chat.id, seq=seq, question=question, status="clarify",
+            clarifying_question=("Это новый чат: предыдущего вопроса, к которому относится уточнение, нет. "
+                                 "Уточните, пожалуйста, что именно нужно посчитать и в каком разрезе "
+                                 "(например, по месяцам или по регионам)?"),
+            kb_snapshot={"taken_at": now.isoformat(), "used": [], "active_entries": [],
+                         "note": "вопрос не передан модели: уточнение до генерации"},
+            meta_snapshot={"target_name": chat.target_name, "dialect": chat.dialect},
+            target_type=chat.target_type, target_id=chat.target_id,
+            target_name=chat.target_name, dialect=chat.dialect,
+        )
+        db.add(msg)
+        chat.last_activity_at = now
+        chat.updated_at = now
+        if (chat.title or "") in ("", "Новый чат") and seq == 1:
+            chat.title = question[:80]
+        db.flush()
+        log_event(db, "chat.message", actor_user_id=actor.id, chat_id=chat.id,
+                  payload={"seq": seq, "status": "clarify", "reason": "followup_without_history"})
+        db.commit()
+        db.refresh(msg)
+        return msg
+
     history = history_text(db, chat)
     out = ask_service.ask(
         db, actor,

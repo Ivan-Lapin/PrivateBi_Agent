@@ -15,7 +15,7 @@ logger = logging.getLogger("privatebi")
 
 app = FastAPI(
     title="PrivateBI Agent",
-    version="0.1.0",
+    version="0.2.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
     redoc_url=None,

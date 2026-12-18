@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { get, post } from './api';
 import Chats from './pages/Chats';
+import Sources from './pages/Sources';
+import Datasets from './pages/Datasets';
+import Knowledge from './pages/Knowledge';
+import Settings from './pages/Settings';
+import Users from './pages/Users';
+import Journal from './pages/Journal';
 
 const SECTIONS: any[] = [
   { id: 'chats', label: 'Чаты' },
@@ -24,7 +30,7 @@ export default function App() {
     try {
       const st = await get('/api/setup/status');
       let user = null;
-      try { user = await get('/api/auth/me'); } catch (e) { user = null; }
+      try { user = await get('/api/auth/me'); } catch { user = null; }
       setNeedsSetup(!!st.needs_setup);
       setMe(user);
       setFatal('');
@@ -42,6 +48,7 @@ export default function App() {
 
   const perms: string[] = me.permissions || [];
   const visible = SECTIONS.filter((s) => !s.perms || s.perms.some((p) => perms.includes(p)));
+  const current = visible.some((s) => s.id === page) ? page : 'chats';
 
   return (
     <div className="app">
@@ -49,8 +56,7 @@ export default function App() {
         <div className="brand">PrivateBI <span>Agent</span></div>
         <nav className="nav">
           {visible.map((s) => (
-            <button key={s.id} className={'nav-btn' + (page === s.id ? ' active' : '')}
-              onClick={() => setPage(s.id)}>{s.label}</button>
+            <button key={s.id} className={'nav-btn' + (current === s.id ? ' active' : '')} onClick={() => setPage(s.id)}>{s.label}</button>
           ))}
         </nav>
         <div className="userbox">
@@ -60,18 +66,14 @@ export default function App() {
         </div>
       </header>
       <main className="content">
-        {page === 'chats' && <Chats me={me} />}
-        {page !== 'chats' && <Placeholder label={(SECTIONS.find((s) => s.id === page) || {}).label || ''} />}
+        {current === 'chats' && <Chats me={me} />}
+        {current === 'sources' && <Sources perms={perms} />}
+        {current === 'datasets' && <Datasets perms={perms} />}
+        {current === 'knowledge' && <Knowledge perms={perms} />}
+        {current === 'settings' && <Settings />}
+        {current === 'users' && <Users />}
+        {current === 'journal' && <Journal />}
       </main>
-    </div>
-  );
-}
-
-function Placeholder({ label }: { label: string }) {
-  return (
-    <div className="card">
-      <h2>{label}</h2>
-      <p className="muted">Раздел добавляется на следующем шаге (часть 8B): источники, импорт, база знаний, настройки, пользователи, журнал.</p>
     </div>
   );
 }
@@ -85,8 +87,7 @@ function AuthScreen({ mode, onDone }: { mode: 'setup' | 'login'; onDone: () => v
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setError('');
+    setBusy(true); setError('');
     try {
       if (mode === 'setup') {
         await post('/api/setup/init', { email, full_name: fullName, password });
@@ -106,9 +107,7 @@ function AuthScreen({ mode, onDone }: { mode: 'setup' | 'login'; onDone: () => v
         <p className="muted">{mode === 'setup' ? 'Первичная настройка: создайте администратора.' : 'Вход в систему'}</p>
         {error && <div className="banner error">{error}</div>}
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-        {mode === 'setup' && (
-          <label>Имя<input value={fullName} onChange={(e) => setFullName(e.target.value)} /></label>
-        )}
+        {mode === 'setup' && <label>Имя<input value={fullName} onChange={(e) => setFullName(e.target.value)} /></label>}
         <label>Пароль<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
         {mode === 'setup' && <div className="muted small">Не короче 10 символов, заглавные и строчные буквы, цифра.</div>}
         <div style={{ marginTop: 14 }}>

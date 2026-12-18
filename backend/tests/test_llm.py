@@ -252,3 +252,16 @@ def test_ask_business_user_can_ask(client, llm_ready, monkeypatch):
     r = client.post("/api/ask", json={"target_type": "dataset", "target_id": did,
                                       "question": "Сумма по регионам"})
     assert r.status_code == 200 and r.json()["status"] == "ok", r.text
+
+
+def test_ask_retry_after_exec_column_error(client, llm_ready, monkeypatch):
+    did = _make_dataset(client)
+    calls = _mock_chat(monkeypatch, [
+        _reply(sql=f"SELECT no_such_column FROM {SLUG}"),
+        _reply(sql=GOOD_SQL),
+    ])
+    body = client.post("/api/ask", json={"target_type": "dataset", "target_id": did,
+                                          "question": "Сумма по регионам"}).json()
+    assert body["status"] == "ok", body
+    assert body["llm"]["attempts"] == 2 and len(calls) == 2
+    assert any("не выполнился" in m["content"] for m in calls[1] if m["role"] == "user")

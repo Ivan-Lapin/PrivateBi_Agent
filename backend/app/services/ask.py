@@ -16,6 +16,9 @@ from app.services.llm_context import build_context, resolve_target
 from app.services.settings import get_setting
 
 MAX_ATTEMPTS = 2
+# Ошибки исполнения, после которых модель получает шанс исправить SQL (неверные имена объектов)
+RETRYABLE_EXEC_CODES = {"SQL_COLUMN_NOT_FOUND", "SQL_TABLE_NOT_FOUND",
+                        "SQL_FUNCTION_NOT_FOUND", "SQL_PARSE_ERROR"}
 
 
 def _ms(started: float) -> int:
@@ -104,6 +107,16 @@ def _clean_chart(chart, columns: list[str]) -> dict | None:
     return out
 
 
+def _exec_retry_note(exc: AppError) -> str:
+    note = f"SQL не выполнился в базе данных: {exc.message}."
+    details = exc.details if isinstance(getattr(exc, "details", None), dict) else {}
+    db_message = str(details.get("db_message") or "").strip()
+    if db_message:
+        note += f" Сообщение базы данных: {db_message[:300]}."
+    note += " Проверь имена таблиц и столбцов по блоку «Доступные объекты» и верни JSON с исправленным SQL."
+    return note
+
+
 def ask(db: Session, actor: User, payload: AskIn, history: str = "") -> AskOut:
     started = time.perf_counter()
     cfg = llm_service.get_config(db)
@@ -130,8 +143,9 @@ def ask(db: Session, actor: User, payload: AskIn, history: str = "") -> AskOut:
     last_code = "LLM_BAD_FORMAT"
     last_message = "Модель вернула ответ в неожиданном формате"
     sql_candidate: str | None = None
-    validated = None
     final_response: dict = {}
+    validated = None
+    res = None
 
     while attempts < MAX_ATTEMPTS:
         attempts += 1
@@ -208,9 +222,8 @@ def ask(db: Session, actor: User, payload: AskIn, history: str = "") -> AskOut:
                 sql, dialect=target.dialect, allowed_tables=target.allowed_tables,
                 max_rows=lim.max_rows, extra_forbidden=extra_forbidden,
             )
-            final_response = response
-            break
         except sql_safety.SqlSafetyError as exc:
+            validated = None
             last_code, last_message = exc.code, exc.message
             if attempts < MAX_ATTEMPTS:
                 messages = messages + [
@@ -218,10 +231,43 @@ def ask(db: Session, actor: User, payload: AskIn, history: str = "") -> AskOut:
                     {"role": "user", "content":
                         f"SQL отклонён валидатором: {exc.message}. Исправь SQL с учётом правил и верни JSON заново."},
                 ]
+            continue
+
+        try:
+            res = sql_executor.execute_sql(target.kind, target.obj, validated.final_sql, lim)
+        except AppError as exc:
+            res = None
+            last_code, last_message = exc.code, exc.message
+            if exc.code in RETRYABLE_EXEC_CODES and attempts < MAX_ATTEMPTS:
+                messages = messages + [
+                    {"role": "assistant", "content": content[:2000]},
+                    {"role": "user", "content":
+                        _exec_retry_note(exc)},
+                ]
+                validated = None
+                continue
+            out = AskOut(
+                status="error", question=payload.question, target=target_info,
+                sql_candidate=sql_candidate, sql_final=validated.final_sql,
+                error={"code": exc.code, "message": exc.message,
+                       **({"details": exc.details} if getattr(exc, "details", None) else {})},
+                llm={"model": model_name, "attempts": attempts, "duration_ms": llm_ms},
+                durations={"llm_ms": llm_ms, "total_ms": _ms(started)},
+            )
+            log_event(db, "llm.ask", actor_user_id=actor.id, outcome="failure", error_code=exc.code,
+                      source_id=target.source_id, duration_ms=_ms(started),
+                      payload={"model": model_name, "attempts": attempts, "stage": "execute",
+                               "sql": validated.final_sql[:4000],
+                               "error_details": getattr(exc, "details", None)})
+            db.commit()
+            return out
+
+        final_response = response
+        break
 
     llm_info = {"model": model_name, "attempts": attempts, "duration_ms": llm_ms}
 
-    if validated is None:
+    if res is None:
         out = AskOut(
             status="error", question=payload.question, target=target_info,
             sql_candidate=sql_candidate,
@@ -232,22 +278,6 @@ def ask(db: Session, actor: User, payload: AskIn, history: str = "") -> AskOut:
                   source_id=target.source_id, duration_ms=_ms(started),
                   payload={"model": model_name, "attempts": attempts, "stage": "validate",
                            "sql": (sql_candidate or "")[:4000]})
-        db.commit()
-        return out
-
-    try:
-        res = sql_executor.execute_sql(target.kind, target.obj, validated.final_sql, lim)
-    except AppError as exc:
-        out = AskOut(
-            status="error", question=payload.question, target=target_info,
-            sql_candidate=sql_candidate, sql_final=validated.final_sql,
-            error={"code": exc.code, "message": exc.message},
-            llm=llm_info, durations={"llm_ms": llm_ms, "total_ms": _ms(started)},
-        )
-        log_event(db, "llm.ask", actor_user_id=actor.id, outcome="failure", error_code=exc.code,
-                  source_id=target.source_id, duration_ms=_ms(started),
-                  payload={"model": model_name, "attempts": attempts, "stage": "execute",
-                           "sql": validated.final_sql[:4000]})
         db.commit()
         return out
 

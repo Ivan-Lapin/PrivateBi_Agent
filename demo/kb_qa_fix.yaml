@@ -1,0 +1,40 @@
+schema_version: 1
+entries:
+  - kind: metric
+    key: orders_count
+    title: Количество заказов
+    status: active
+    data:
+      description: Число заказов в sales.orders
+      formula: COUNT(sales.orders.order_id)
+      unit: заказов
+  - kind: metric
+    key: products_count
+    title: Количество товаров в каталоге
+    status: active
+    data:
+      description: Число позиций каталога в sales.products (не продажи)
+      formula: COUNT(sales.products.product_id)
+      unit: товаров
+  - kind: business_term
+    key: client
+    title: Клиент
+    status: active
+    data:
+      definition: Запись в sales.customers; полное наименование — столбец full_name (например, «ООО Ромашка»)
+      synonyms: [клиент, покупатель, контрагент]
+      refs: []
+  - kind: business_rule
+    key: count_entities
+    title: Счёт сущностей — по справочнику
+    status: active
+    data:
+      rule: На вопрос «сколько товаров / клиентов / заказов» без слов «продано», «куплено», «выручка» считать записи справочной таблицы (products / customers / orders), а не агрегаты по заказам
+      scope: sales.products, sales.customers, sales.orders
+  - kind: synonym
+    key: tovary
+    title: Товары
+    status: active
+    data:
+      phrases: [товары, позиции каталога, номенклатура]
+      target: metric:products_count

@@ -84,24 +84,33 @@ def _json_safe(value):
 
 def _pg_error(exc: Exception, timeout_s: int) -> AppError:
     state = getattr(exc, "sqlstate", None)
+    raw = str(exc)
+    low = raw.lower()
+    details = {"sqlstate": state, "db_message": raw[:500]}
     if state == "57014":
-        return AppError("SQL_TIMEOUT", f"Запрос превысил лимит времени {timeout_s} с и был остановлен", 504)
+        return AppError("SQL_TIMEOUT", f"Запрос превысил лимит времени {timeout_s} с и был остановлен", 504, details)
     if state == "42501":
         return AppError("SQL_PERMISSION_DENIED",
-                        "У учётной записи PostgreSQL нет прав на чтение указанного объекта", 403)
+                        "У учётной записи PostgreSQL нет прав на чтение указанного объекта", 403, details)
     if state == "42P01":
         return AppError("SQL_TABLE_NOT_FOUND",
-                        "Объект не найден в базе — возможно, схема изменилась; обновите схему источника", 400)
+                        "Объект не найден в базе — возможно, схема изменилась; обновите схему источника", 400, details)
     if state == "42703":
-        return AppError("SQL_COLUMN_NOT_FOUND", "Столбец не найден — проверьте имена полей", 400)
+        return AppError("SQL_COLUMN_NOT_FOUND", "Столбец не найден — проверьте имена полей", 400, details)
     if state == "42883":
-        return AppError("SQL_FUNCTION_NOT_FOUND", "Функция не найдена в базе данных", 400)
+        return AppError("SQL_FUNCTION_NOT_FOUND", "Функция не найдена в базе данных", 400, details)
     if state == "42601":
-        return AppError("SQL_PARSE_ERROR", "Синтаксическая ошибка SQL на стороне PostgreSQL", 400)
+        return AppError("SQL_PARSE_ERROR", "Синтаксическая ошибка SQL на стороне PostgreSQL", 400, details)
+    if state is None and ("connection refused" in low or "could not connect" in low
+                          or "connection failed" in low or "timeout expired" in low
+                          or "server closed the connection" in low
+                          or "name or service not known" in low
+                          or "could not translate host name" in low):
+        return AppError("SOURCE_UNAVAILABLE",
+                        "PostgreSQL недоступен — сервер не отвечает или отклоняет подключение", 502, details)
     if state and str(state).startswith("08"):
-        return AppError("SOURCE_UNAVAILABLE", "PostgreSQL недоступен", 502)
-    return AppError("SQL_EXECUTION_ERROR", "Ошибка выполнения SQL-запроса", 400)
-
+        return AppError("SOURCE_UNAVAILABLE", "PostgreSQL недоступен", 502, details)
+    return AppError("SQL_EXECUTION_ERROR", "Ошибка выполнения SQL-запроса", 400, details)
 
 def _collect(cur, limits: SqlLimits) -> tuple[list[str], list[list], bool]:
     columns = [d.name if hasattr(d, "name") else d[0] for d in (cur.description or [])]
@@ -196,8 +205,16 @@ def run_duckdb(dataset: Dataset, sql: str, limits: SqlLimits) -> SqlRunResult:
         except Exception as exc:  # noqa: BLE001
             low = str(exc).lower()
             if "interrupt" in low or "timeout" in low:
-                raise AppError("SQL_TIMEOUT", "Запрос был прерван по таймауту", 504) from exc
-            raise AppError("SQL_EXECUTION_ERROR", "Ошибка выполнения SQL-запроса", 400) from exc
+                raise AppError("SQL_TIMEOUT", "Запрос был прерван по таймауту", 504,
+                                {"db_message": str(exc)[:500]}) from exc
+            details = {"db_message": str(exc)[:500]}
+            if "referenced column" in low or ("column" in low and "not found" in low):
+                raise AppError("SQL_COLUMN_NOT_FOUND", "Столбец не найден — проверьте имена полей", 400, details) from exc
+            if "table" in low and ("not found" in low or "does not exist" in low):
+                raise AppError("SQL_TABLE_NOT_FOUND", "Таблица не найдена — проверьте имя набора", 400, details) from exc
+            if "parser error" in low or "syntax error" in low:
+                raise AppError("SQL_PARSE_ERROR", "Синтаксическая ошибка SQL", 400, details) from exc
+            raise AppError("SQL_EXECUTION_ERROR", "Ошибка выполнения SQL-запроса", 400, details) from exc
 
         columns = [d[0] for d in (res.description or [])]
         rows: list[list] = []
