@@ -1,0 +1,29 @@
+schema_version: 1
+entries:
+  - kind: metric
+    key: avg_check
+    title: Средний чек
+    status: active
+    data:
+      description: Средняя сумма заказа
+      formula: AVG(orders.amount)
+      unit: руб.
+  - kind: relationship
+    key: orders_customers
+    title: Заказы → Клиенты
+    status: active
+    data:
+      from_table: sales.orders
+      to_table: sales.customers
+      from_columns: [customer_id]
+      to_columns: [customer_id]
+      relation_type: many_to_one
+      direction: forward
+      confirmed: true
+  - kind: synonym
+    key: chek
+    title: Чек
+    status: active
+    data:
+      phrases: [чек, средний чек]
+      target: metric:avg_check

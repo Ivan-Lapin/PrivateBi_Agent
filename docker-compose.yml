@@ -1,0 +1,57 @@
+services:
+  appdb:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PBI_DB_NAME:-privatebi}
+      POSTGRES_USER: ${PBI_DB_USER:-privatebi}
+      POSTGRES_PASSWORD: ${PBI_DB_PASSWORD:?PBI_DB_PASSWORD is required}
+    volumes:
+      - appdb_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PBI_DB_USER:-privatebi} -d ${PBI_DB_NAME:-privatebi}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [pbi_net]
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PBI_DB_HOST: appdb
+      PBI_DB_PORT: "5432"
+      PBI_DATA_DIR: /data
+    volumes:
+      - pbi_data:/data
+    depends_on:
+      appdb:
+        condition: service_healthy
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 25s
+    networks: [pbi_net]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${PBI_HTTP_PORT:-8080}:80"
+    networks: [pbi_net]
+
+volumes:
+  appdb_data:
+  pbi_data:
+
+networks:
+  pbi_net:
+    driver: bridge
